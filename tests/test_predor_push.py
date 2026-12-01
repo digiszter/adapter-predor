@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -68,6 +69,18 @@ class Base(unittest.TestCase):
         with mock.patch.dict(os.environ, environ, clear=True), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = pp.main(list(args))
         return code, out.getvalue(), err.getvalue()
+
+    def run_process(self, *args):
+        """(exit code, stdout, stderr) of one command in a process of its own, as the unit runs it: SQLite shares a
+        database's -shm mapping between the connections of one process, so only another process sees the files the
+        way the adapter's user does. The loopback host is plain HTTP: allowed there as in run_cli."""
+        boot = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('predor_push', sys.argv[1]);"
+                " m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); m.ALLOW_HTTP = True;"
+                " sys.exit(m.main(sys.argv[2:]))")
+        done = subprocess.run([sys.executable, "-c", boot, os.path.join(ROOT, "predor-push.py")] + list(args),
+                              env=dict(self.env, TZ=os.environ["TZ"], PATH=os.environ.get("PATH", "")), capture_output=True,
+                              text=True, timeout=60)
+        return done.returncode, done.stdout, done.stderr
 
     def saved(self, name="state.json"):
         with open(os.path.join(self.state, name), encoding="utf-8") as handle:
@@ -154,12 +167,42 @@ class MessagesTest(Base):
         self.assertEqual(10, self.saved()["cursor"], "a day with no event yet: from the newest one")
         self.assertEqual([], [m for m, t in self.sent() if t == "event"])
 
-    def test_the_direction_must_be_known(self):
+    def test_a_pass_without_a_direction_holds_the_cursor_until_it_is_fixed(self):
         self.predor.db.execute("DELETE FROM DoorReaderRelation_ WHERE Reader2_ = 52")
         code, _, err = self.run_cli()
         self.assertEqual(1, code)
-        self.assertIn("1 event(s) of entrance doors not sent", err)
-        self.assertNotIn("8", [m for m, _ in self.sent()])
+        self.assertIn("event 8 of entrance door 5: its reader (52) has no direction", err)
+        self.assertEqual(["1", "2", "3", "4"], [m for m, t in self.sent() if t == "event"], "nothing after it goes")
+        self.assertEqual(7, self.saved()["cursor"], "the cursor stops before it: no acknowledgement, no passing")
+        self.assertIn(("people-20261130T150000+0100", "people"), self.sent(), "the person directory still goes")
+        self.later(2)
+        self.host.requests.clear()
+        code, _, err = self.run_cli()
+        self.assertEqual((1, []), (code, self.sent()), "every run alerts again and sends nothing past it")
+        self.assertIn("event 8 of entrance door 5", err)
+
+        self.predor.db.execute("INSERT INTO DoorReaderRelation_ (Door1_, Reader2_, direction_) VALUES (5, 52, -1)")
+        self.later(2)
+        code, _, err = self.run_cli()
+        self.assertEqual((0, ""), (code, err))
+        self.assertEqual(["8", "9", "10"], [m for m, t in self.sent() if t == "event"], "fixed in Predor: it goes by itself")
+        self.assertEqual(10, self.saved()["cursor"])
+
+    def test_a_granted_pass_without_a_person_holds_the_cursor_until_set_past_it(self):
+        self.assertEqual(0, self.run_cli()[0])
+        held = self.predor.event("2026-11-30T15:00:00.000", 3, 0, card="1000005")
+        self.predor.event("2026-11-30T15:01:00.000", 4, 2, card="1000003")
+        self.later(2)
+        self.host.requests.clear()
+        code, _, err = self.run_cli()
+        self.assertEqual((1, []), (code, self.sent()))
+        self.assertIn("event %d of entrance door 3: a granted card use without a person" % held, err)
+        self.assertEqual(10, self.saved()["cursor"])
+        self.assertEqual(0, self.run_cli("--set-cursor", str(held))[0], "the operator gives it up explicitly")
+        self.later(2)
+        code, _, err = self.run_cli()
+        self.assertEqual((0, ""), (code, err))
+        self.assertEqual([(str(held + 1), "event")], self.sent())
 
 
 class DeliveryTest(Base):
@@ -263,7 +306,19 @@ class SourceTest(Base):
         code, _, err = self.run_cli()
         self.assertEqual(1, code)
         self.assertIn("events 11-19 are no longer in the source", err)
+        self.assertNotIn("event id(s) after the cursor", err, "the head's gap is alerted once")
         self.assertEqual([("20", "event")], self.sent())
+
+    def test_an_event_deleted_after_the_cursor_is_alerted(self):
+        self.predor.db.execute("DELETE FROM Event_ WHERE id_ IN (2, 5, 6)")
+        code, _, err = self.run_cli(PREDOR_START="1")
+        self.assertEqual(1, code)
+        self.assertIn("3 event id(s) after the cursor are not in the source (deleted before they were sent): 2, 5-6", err)
+        self.assertEqual(["3", "4", "8", "9", "10"], [m for m, t in self.sent() if t == "event"], "the rest goes on")
+        self.assertEqual(10, self.saved()["cursor"])
+        self.later(2)
+        self.predor.event("2026-11-30T15:00:00.000", 3, 1, card="1000001")
+        self.assertEqual((0, ""), self.run_cli()[:3:2], "alerted once: the cursor is past it")
 
     def test_an_unreadable_source_is_tried_again_and_alerted_when_stale(self):
         self.run_cli()
@@ -290,12 +345,12 @@ class SourceTest(Base):
         self.addCleanup(os.chmod, self.dir, 0o755)
         self.env["PREDOR_STATE_DIR"] = tempfile.mkdtemp(prefix="predor-state-")
         self.addCleanup(shutil.rmtree, self.env["PREDOR_STATE_DIR"], True)
-        code, out, err = self.run_cli()
+        code, out, err = self.run_process()
         self.assertEqual((0, ""), (code, err), out)
         self.state = self.env["PREDOR_STATE_DIR"]
         self.assertEqual(10, self.saved()["cursor"])
         self.assertEqual(before, {name: os.stat(os.path.join(self.dir, name)).st_mtime_ns for name in before})
-        code, out, _ = self.run_cli("--check")
+        code, out, _ = self.run_process("--check")
         self.assertEqual(0, code, out)
         self.assertIn("journal wal, events 1-10", out)
 
