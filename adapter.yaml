@@ -1,0 +1,41 @@
+# The package manifest of predor-push for sos-adapter (schema sos-adapter/adapter/v1): what the package holds, what it
+# needs, its units and its settings. sos-adapter installs, updates and rolls it back; README.md, "Install".
+schema: sos-adapter/adapter/v1
+adapter: predor.entry-system
+version: 1.0.0
+description: "Predor Enterprise Server access control passes and card holders, pushed to School OS"
+compatibility:
+  cli:
+    min: 0.1.4
+    below: 1.0.0
+  api:
+    - function: core.entry_system
+      version: "1.0"
+runtime:
+  python: "3.8"
+files:
+  - path: predor-push.py
+    mode: "0755"
+  - path: units/predor-push.service
+  - path: units/predor-push.timer
+  - path: predor-push.env.example
+  - path: README.md
+  - path: CHANGELOG.md
+  - path: LICENSE
+check:
+  argv: ["{release}/predor-push.py", --version]
+  expect: predor-push 1.0.0
+units:
+  - name: predor-push.service
+    file: units/predor-push.service
+  - name: predor-push.timer
+    file: units/predor-push.timer
+    enable: true
+config:
+  example: predor-push.env.example
+  required: [SOS_URL, SOS_INSTANCE, SOS_TOKEN, PREDOR_DB, PREDOR_ENTRANCES]
+  secrets: [SOS_TOKEN]
+state:
+  version: 1
+  reads: [1]
+  stop_timeout: 300

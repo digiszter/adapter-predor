@@ -1,0 +1,25 @@
+[Unit]
+Description=Predor access control @INSTANCE@: push the passes and the card holders to School OS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Its own unprivileged user, allocated by systemd (the same name, so the same user, for a manual systemd-run). It reads
+# the Predor database through the file permissions every other user has (read only, README.md, "The source"); the
+# whole file system is read-only for it but its state directory (/var/lib/sos-adapter-@INSTANCE@: the cursor, the
+# status), readable by that user only, which survives a reboot.
+DynamicUser=yes
+User=sos-@INSTANCE@
+EnvironmentFile=@CONFIG@
+StateDirectory=@STATE@
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 @RELEASE@/predor-push.py
+TimeoutStartSec=600
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

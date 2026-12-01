@@ -1,0 +1,13 @@
+[Unit]
+Description=Predor access control @INSTANCE@: a run every two minutes
+
+[Timer]
+# A pass reaches School OS within about two minutes. A run that finds nothing new sends nothing; one that is still
+# running when the next is due delays it. Another schedule: a drop-in on the host (systemctl edit
+# sos-<instance>_predor-push.timer), which an update keeps.
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
