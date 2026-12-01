@@ -2,7 +2,7 @@
 # needs, its units and its settings. sos-adapter installs, updates and rolls it back; README.md, "Install".
 schema: sos-adapter/adapter/v1
 adapter: predor.entry-system
-version: 1.0.1
+version: 1.0.2
 description: "Predor Enterprise Server access control passes and card holders, pushed to School OS"
 compatibility:
   cli:
@@ -24,7 +24,7 @@ files:
   - path: LICENSE
 check:
   argv: ["{release}/predor-push.py", --version]
-  expect: predor-push 1.0.1
+  expect: predor-push 1.0.2
 units:
   - name: predor-push.service
     file: units/predor-push.service

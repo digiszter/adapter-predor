@@ -2,6 +2,11 @@
 
 The adapter's versions (`VERSION`; Semantic Versioning). The School OS side it talks to is in `README.md`, "Compatibility".
 
+## 1.0.2 — 2026-12-01
+
+- The ids missing after the cursor are checked before the delivery, not after it: a delivery acknowledged only in part
+  (then a transient answer) moved the cursor past a missing id without the alert.
+
 ## 1.0.1 — 2026-12-01
 
 - An entrance event that cannot be sent (its reader has no direction, or a granted use has no person) now stops the

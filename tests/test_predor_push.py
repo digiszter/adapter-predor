@@ -320,6 +320,20 @@ class SourceTest(Base):
         self.predor.event("2026-11-30T15:00:00.000", 3, 1, card="1000001")
         self.assertEqual((0, ""), self.run_cli()[:3:2], "alerted once: the cursor is past it")
 
+    def test_a_gap_is_alerted_also_when_the_delivery_stops_after_it(self):
+        self.predor.db.execute("DELETE FROM Event_ WHERE id_ = 2")
+        self.host.script = [("outcomes", ["accepted", "transient"])]
+        code, out, err = self.run_cli(PREDOR_START="1", PREDOR_SEND_ATTEMPTS="1")
+        self.assertEqual(1, code, out)
+        self.assertEqual(3, self.saved()["cursor"], "the host took 3, then answered transient: the cursor is past 2")
+        self.assertIn("1 event id(s) after the cursor are not in the source (deleted before they were sent): 2", err,
+                      "the gap is reported before the cursor passes it")
+        self.later(2)
+        self.host.requests.clear()
+        code, _, err = self.run_cli()
+        self.assertEqual((0, ""), (code, err), "the next run goes on from 3: nothing more to report")
+        self.assertEqual(10, self.saved()["cursor"])
+
     def test_an_unreadable_source_is_tried_again_and_alerted_when_stale(self):
         self.run_cli()
         missing = os.path.join(self.dir, "nincs.db3")
