@@ -37,8 +37,15 @@ number of events, the latest one, the name). Classify them in the settings:
 | `PREDOR_SKIP` | — | never sent (e.g. a door of outside users) |
 | any other door | `inside` | only the first card use of the day |
 
-An entrance event whose reader has no direction is not sent (alert): fix the reader's name or its direction in Predor,
-then set the cursor back.
+### Passes that cannot be sent
+
+An entrance event whose reader has no direction (`[In]`/`[Out]` at the end of its name, or a current door-reader
+direction), or a granted card use at an entrance without a person, cannot become a message. The cursor stops before it
+and every run alerts with its id and door; no pass after it is sent, so nothing is lost (the person directory still
+goes). Fix the reader in Predor and
+the next run sends it and the rest. To leave the door's events out instead, move the door to `PREDOR_SKIP` (or out of the
+entrance settings: then only the first card use of the day goes); to give up only this one event, set the cursor past it
+(`--set-cursor <id>`).
 
 ## The source
 
@@ -54,8 +61,10 @@ Predor's event ids are never reused (`AUTOINCREMENT`). The adapter still checks 
 - **The source's ids go back** (its newest event is before the cursor: the database was restored from a backup or
   replaced): nothing is sent, alert. Check the database; when it is the right one, set the cursor (`--set-cursor`) to
   the day or id to go on from. Events School OS already has come back as duplicates.
-- **Events are gone** (the oldest event is after the cursor + 1: deleted before they were sent): alert, the rest goes
-  on. They cannot be sent any more; the alert names the range.
+- **Events are gone** (the oldest event is after the cursor + 1, or an id is missing between the cursor and the events
+  read after it: deleted before they were read): alert once, the rest goes on. They cannot be sent any more; the alert
+  names the ranges. The server may delete some of its events by itself (an old database's history can have many gaps);
+  a gap after the cursor is reported, whatever it was.
 
 ## Delivery and alerts
 

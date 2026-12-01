@@ -2,6 +2,13 @@
 
 The adapter's versions (`VERSION`; Semantic Versioning). The School OS side it talks to is in `README.md`, "Compatibility".
 
+## 1.0.1 — 2026-12-01
+
+- An entrance event that cannot be sent (its reader has no direction, or a granted use has no person) now stops the
+  cursor before it, with an alert every run, instead of being passed: after the fix in Predor it goes by itself.
+- An event id missing between the cursor and the events read after it (deleted before it was read) is alerted once,
+  with its ranges; until now only a gap before the oldest event was.
+
 ## 1.0.0 — 2026-12-01
 
 - The first release: the passes of the entrance doors, the first inside card use of the day and the person directory,

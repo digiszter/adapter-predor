@@ -45,7 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 FUNCTION = "core.entry_system"
 FUNCTION_VERSION = "1.0"
 
@@ -193,6 +193,11 @@ def text(value, limit=MAX_TEXT):
     return CONTROL.sub("", str(value or "")).strip()[:limit].strip()
 
 
+class Unsendable(Exception):
+    """An entrance event that cannot become a message (no direction, a granted use without a person): the cursor stops
+    before it until the cause is fixed."""
+
+
 class Reader:
     """The messages of the events after a cursor. Entrance doors (`points`) go as they are; of every other door that
     is not skipped, only a person's first granted card use of a day goes, as an inside mark (also when the earlier one
@@ -205,7 +210,6 @@ class Reader:
         self.not_inside = sorted(points)
         self.fallback = directions(db)
         self.seen = set()
-        self.dropped = {"no_direction": 0, "no_person": 0}
 
     def first_inside(self, user, ts):
         key = (user, ts[:10])
@@ -228,16 +232,15 @@ class Reader:
         if point is not None:
             way = direction(reader_name, reader, self.fallback)
             if way is None:
-                self.dropped["no_direction"] += 1
-                return None
+                raise Unsendable("event %s of entrance door %s: its reader (%s) has no direction ([In]/[Out] in its name,"
+                                 " or the door-reader direction)" % (ident, door, reader))
             data = {"type": "event"}
             if code == UNKNOWN:
                 data.update(door=door)
             elif user:
                 data.update(person=str(user), door=door)
             else:
-                self.dropped["no_person"] += 1
-                return None
+                raise Unsendable("event %s of entrance door %s: a granted card use without a person" % (ident, door))
             name = text(door_name, MAX_DOOR_NAME)
             if name:
                 data["door_name"] = name
@@ -249,7 +252,9 @@ class Reader:
         return {"id": str(ident), "occurred_at": stamp(ts), "data": data}
 
     def after(self, cursor, limit):
-        """(messages with their row id, the last scanned id, rows scanned) after a cursor."""
+        """(messages with their row id, the last scanned id, rows scanned, the reason the scan stopped at an event that
+        cannot be sent or None) after a cursor. The last scanned id stops before such an event, so the cursor never
+        passes it."""
         marks = ",".join("?" * len(self.entrances)) or "NULL"
         others = ",".join("?" * len(self.not_inside)) or "NULL"
         rows = self.db.execute(
@@ -260,10 +265,31 @@ class Reader:
             [cursor, GRANTED, UNKNOWN] + self.entrances + [GRANTED] + self.not_inside + [limit]).fetchall()
         out = []
         for row in rows:
-            msg = self.message(row)
+            try:
+                msg = self.message(row)
+            except Unsendable as e:
+                return out, row[0] - 1, len(rows), str(e)
             if msg is not None:
                 out.append((row[0], msg))
-        return out, (rows[-1][0] if rows else cursor), len(rows)
+        return out, (rows[-1][0] if rows else cursor), len(rows), None
+
+    def missing(self, after, upto, shown=5):
+        """The ids missing from the source in (after, upto]: (how many, their first ranges as text). The server only adds
+        events with growing ids (AUTOINCREMENT), so a missing one was deleted before it was read."""
+        if upto <= after:
+            return 0, ""
+        count = self.db.execute("SELECT COUNT(*) FROM Event_ WHERE id_ > ? AND id_ <= ?", (after, upto)).fetchone()[0]
+        gone = (upto - after) - count
+        if gone <= 0:
+            return 0, ""
+        ranges, expected = [], after + 1
+        for (ident,) in self.db.execute("SELECT id_ FROM Event_ WHERE id_ > ? AND id_ <= ? ORDER BY id_", (after, upto)):
+            if ident > expected:
+                ranges.append("%d" % expected if ident - 1 == expected else "%d-%d" % (expected, ident - 1))
+            expected = ident + 1
+        if expected <= upto:
+            ranges.append("%d" % expected if expected == upto else "%d-%d" % (expected, upto))
+        return gone, ", ".join(ranges[:shown]) + (" and %d more range(s)" % (len(ranges) - shown) if len(ranges) > shown else "")
 
 
 def people(db):
@@ -573,23 +599,30 @@ def run_once(cfg):
                     position["cursor"] = row
                     state.save(cursor=row)
 
-            complete = True
+            complete, held = True, False
             while True:
-                batch, scanned_to, scanned = reader.after(position["cursor"], cfg["scan"])
+                scanned_from = position["cursor"]
+                batch, scanned_to, scanned, stopped = reader.after(scanned_from, cfg["scan"])
                 if not deliver(cfg, state, run, batch, cursor_at):
                     complete = False
                     break
+                gone, ranges = reader.missing(max(scanned_from, first - 1), scanned_to)  # the head: alerted above
+                if gone:
+                    run.alert("%d event id(s) after the cursor are not in the source (deleted before they were sent): %s"
+                              % (gone, ranges))
                 cursor_at(scanned_to)
+                if stopped is not None:
+                    run.alert("%s. Nothing after it is sent until that is fixed in Predor (or the door is set otherwise,"
+                              " or the cursor is set past it: README.md, \"Passes that cannot be sent\")" % stopped)
+                    complete, held = False, True
+                    break
                 if scanned < cfg["scan"]:
                     break
-            for key, count in reader.dropped.items():
-                if count:
-                    run.alert("%d event(s) of entrance doors not sent: %s" % (count, {
-                        "no_direction": "the reader has no direction ([In]/[Out], or the door-reader direction)",
-                        "no_person": "a granted card use without a person"}[key]))
             if complete:
                 run.caught_up = True
                 state.save(fresh=started.isoformat())
+            if complete or held:
+                # a held pass does not stop the person directory: School OS answers
                 due = data.get("people_at")
                 if due is None or started.timestamp() - datetime.datetime.fromisoformat(due).timestamp() >= cfg["people_hours"] * 3600:
                     send_people(cfg, state, run, db, started)
