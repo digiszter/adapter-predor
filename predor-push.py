@@ -45,7 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 FUNCTION = "core.entry_system"
 FUNCTION_VERSION = "1.0"
 
@@ -603,13 +603,15 @@ def run_once(cfg):
             while True:
                 scanned_from = position["cursor"]
                 batch, scanned_to, scanned, stopped = reader.after(scanned_from, cfg["scan"])
-                if not deliver(cfg, state, run, batch, cursor_at):
-                    complete = False
-                    break
+                # before any acknowledgement moves the cursor into the range: a partial delivery must not pass a gap
+                # unreported (a delivery stopped before the gap reports it again on the next run)
                 gone, ranges = reader.missing(max(scanned_from, first - 1), scanned_to)  # the head: alerted above
                 if gone:
                     run.alert("%d event id(s) after the cursor are not in the source (deleted before they were sent): %s"
                               % (gone, ranges))
+                if not deliver(cfg, state, run, batch, cursor_at):
+                    complete = False
+                    break
                 cursor_at(scanned_to)
                 if stopped is not None:
                     run.alert("%s. Nothing after it is sent until that is fixed in Predor (or the door is set otherwise,"

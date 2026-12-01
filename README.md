@@ -62,8 +62,8 @@ Predor's event ids are never reused (`AUTOINCREMENT`). The adapter still checks 
   replaced): nothing is sent, alert. Check the database; when it is the right one, set the cursor (`--set-cursor`) to
   the day or id to go on from. Events School OS already has come back as duplicates.
 - **Events are gone** (the oldest event is after the cursor + 1, or an id is missing between the cursor and the events
-  read after it: deleted before they were read): alert once, the rest goes on. They cannot be sent any more; the alert
-  names the ranges. The server may delete some of its events by itself (an old database's history can have many gaps);
+  read after it: deleted before they were read): alert before the cursor moves past them (also when a delivery is
+  acknowledged only in part), the rest goes on. They cannot be sent any more; the alert names the ranges. The server may delete some of its events by itself (an old database's history can have many gaps);
   a gap after the cursor is reported, whatever it was.
 
 ## Delivery and alerts
