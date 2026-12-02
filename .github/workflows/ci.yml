@@ -1,7 +1,7 @@
-# The adapter's check on every pull request and on main: ./ci.sh (the version, the tests, the host fixture) on Python
-# 3.8, the oldest one supported (e.g. Ubuntu 20.04), and on a current Python 3, which also builds the release
-# package and lints the shell scripts. A tag runs release.yml only: it does not test the same commit twice here.
-# Every action is pinned to a commit.
+# The adapter's check on every pull request and on main: ./ci.sh (the tests, the host fixture, the release plan) on
+# Python 3.8, the oldest one supported (e.g. Ubuntu 20.04), and on a current Python 3, which also builds the release
+# package and lints the shell scripts. Its success on a push to main starts release.yml. Every action is pinned to a
+# commit.
 name: ci
 
 on:
@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0    # the release plan of ./ci.sh reads the release tags and the commits since
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

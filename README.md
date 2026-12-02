@@ -175,11 +175,44 @@ it). The adapter follows Semantic Versioning. It reads the tables `Event_`, `Use
 
 ## Releases
 
-A pull request releases by bumping the version: `VERSION`, `predor-push.py`, `adapter.yaml` and the top `CHANGELOG.md`
-entry. When it is merged, the release workflow on `main` builds a reproducible package (`./ci.sh dist`), signs
-`SHA256SUMS` with an SSH key, tags the commit `vX.Y.Z` and publishes `predor-push-X.Y.Z.tar.gz`, `SHA256SUMS` and
-`SHA256SUMS.sig`. A push to `main` whose version is released already does nothing. Pushing the tag `vX.Y.Z` of a commit
-on `main` by hand releases the same way. Each version is released once and never replaced.
+No version is written by hand: a checkout carries none (`version` and `check.expect` in `adapter.yaml` and `VERSION`
+in `predor-push.py` hold the placeholder 0.0.0), the published releases and their tags `vX.Y.Z` hold them. Once CI has
+passed on a push to `main`, `.github/workflows/release.yml` (`tools/release.py`) releases the commit when a **release
+input** changed since the last published release:
+
+| | |
+|---|---|
+| a release input (releases) | `adapter.yaml` and the files it lists (the program, its units, the settings' example, the licence), the packaging (`tools/package.py`); the version lines are read as the placeholder |
+| not one (releases nothing) | `README.md` and `CHANGELOG.md` (they ship, as the package's documentation: the next release carries them), tests and their fixtures, `tools/release.py`, `ci.sh`, `.github/`, `renovate.json` (CI's actions only: the adapter has no dependency of its own; one it shipped would be a listed file, so an input) |
+
+The version is the last one raised by the [Conventional Commits](https://www.conventionalcommits.org) of the commits
+that changed an input, so the commit's type is the change's Semantic Versioning class and reviewed with it: a breaking
+change (`feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer) raises the major, `feat` the minor, anything else the patch.
+Below 1.0.0 a breaking change raises the minor and anything else the patch. A breaking change is what needs the
+installation to act: a renamed or a new required setting, another function or contract major, a state format an old
+release cannot read. `adapter.yaml` sets a floor: a new required setting, a state format one side cannot read, a
+function dropped or of another major is a breaking change whatever the commits say, and `./ci.sh` fails on the pull
+request until a commit declares it. A file of the program `adapter.yaml` does not list (in the directory of a listed
+file, a Python file at the top, or any file of the repository the program imports, directly or not) would be left out
+of the package: `./ci.sh`, the build and the release run fail on it until it is listed. A file the program reads
+otherwise (a data file, a module imported by a computed name) is not seen: list it with the change that uses it.
+`./ci.sh` prints what merging the checkout's HEAD releases (`tools/release.py plan`). Several changes released together
+are one pull request (or merges in a row: a run releases everything merged before it).
+
+The release, in one run at a time: the package (`tools/package.py`: a reproducible archive of `adapter.yaml` and the
+files it lists, the version written into its three places, `CHANGELOG.md` with the new entry generated from the
+commits), `SHA256SUMS` signed with the repository's release key (an SSH key, principal `release@adapter-predor`; its
+only copy is the `RELEASE_SIGNING_KEY` secret, its public half is `allowed_signers`), a draft GitHub Release with the
+three files, the files downloaded and compared, then the release published (GitHub makes the tag `vX.Y.Z` on the
+commit only then), downloaded and compared once more, the tag checked. A run that stopped half way leaves at most a
+draft, which the next run (a rerun, the next push, the daily run) deletes before it makes the release. Every run first
+downloads the last published release and checks it (the signature, the digest, and the archive's files against its
+commit's, read with that commit's own `tools/package.py`; for 1.0.3 and before, built before the automatic releases,
+the signature and the digest), so a run stopped after publishing leaves nothing unchecked; a release that does not
+verify fails every run until an owner decides. A version is released once: one whose tag exists is never made again, a
+published release is never changed (and, with the repository's immutable releases on, cannot be). A commit that needs
+a release but whose CI failed fails the release run. `sos-adapter` checks the signature against the host's copy of
+`allowed_signers` and the archive against the pinned digest. Check a release by hand:
 
 ```sh
 gh release download vX.Y.Z -R digiszter/adapter-predor -D predor-push-X.Y.Z && cd predor-push-X.Y.Z
@@ -189,11 +222,12 @@ sha256sum --check --strict SHA256SUMS
 
 ## Development
 
-`./ci.sh` checks version consistency and runs the tests against a synthetic Predor database and a fake School OS
-(doors and points, directions, the inside marks, the person directory, the cursor, outages, refusals, an id reset and
-gaps, read-only access, no secrets in output, package manifest and units). With `SOS_ADAPTER=<path to sos-adapter>` it
-also validates the manifest and rendered units with sos-adapter. `tests/fixtures/host-fixture.json` holds the messages
-for the synthetic site; regenerate it with `PREDOR_UPDATE_FIXTURES=1 ./ci.sh`.
+`./ci.sh` runs the tests against a synthetic Predor database and a fake School OS (doors and points, directions, the
+inside marks, the person directory, the cursor, outages, refusals, an id reset and gaps, read-only access, no secrets
+in output, package manifest and units, the release tools) and prints the release plan ("Releases"); `./ci.sh dist DIR
+[VERSION]` also builds the package. With `SOS_ADAPTER=<path to sos-adapter>` it also validates the manifest and
+rendered units with sos-adapter. `tests/fixtures/host-fixture.json` holds the messages for the synthetic site (its
+`version` is a checkout's placeholder: a release's is its tag); regenerate it with `PREDOR_UPDATE_FIXTURES=1 ./ci.sh`.
 
 ## Licence
 

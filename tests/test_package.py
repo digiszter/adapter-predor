@@ -1,5 +1,5 @@
 """The release package: adapter.yaml (the package manifest sos-adapter installs from) lists the files the package
-holds, its version is the adapter's, and its units follow sos-adapter's unit rules: a dynamic user, the instance's
+holds, the package build (tools/package.py) writes the version into it and the program, and its units follow sos-adapter's unit rules: a dynamic user, the instance's
 own settings file and state directory, the program from the active release. With SOS_ADAPTER=<path of the sos-adapter
 script> the manifest and the rendered units are also checked by sos-adapter itself (locally; CI has no copy of it)."""
 
@@ -7,10 +7,17 @@ import importlib.machinery
 import importlib.util
 import os
 import re
+import shutil
+import sys
+import tarfile
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import package  # noqa: E402
+
 PLACEHOLDERS = {"@INSTANCE@", "@RELEASE@", "@CONFIG@", "@STATE@", "@BINDING@"}
 
 
@@ -24,7 +31,7 @@ def manifest():
 
 
 def listed():
-    # The same reading as ci.sh's (`sed -n 's/^  - path: //p'`): the package holds these files and adapter.yaml.
+    # The same reading as tools/package.py's (and sos-adapter's): the package holds these files and adapter.yaml.
     return re.findall(r"^  - path: (.*)$", manifest(), re.M)
 
 
@@ -44,10 +51,31 @@ def unit_lines(name):
 
 
 class PackageTest(unittest.TestCase):
-    def test_the_manifest_is_this_version(self):
-        version = read("VERSION").strip()
-        self.assertIn("\nversion: %s\n" % version, manifest())
-        self.assertIn("\n  expect: predor-push %s\n" % version, manifest())
+    def test_the_package_carries_its_version(self):
+        # A checkout carries none: the placeholder, which the package build replaces in its three places.
+        self.assertIn("\nversion: 0.0.0\n", manifest())
+        self.assertIn("\n  expect: predor-push 0.0.0\n", manifest())
+        self.assertIn('\nVERSION = "0.0.0"\n', read("predor-push.py"))
+        self.assertFalse(os.path.exists(os.path.join(REPO, "VERSION")))
+        self.assertEqual(listed(), package.listed(manifest()))
+        out = tempfile.mkdtemp(prefix="package-")
+        self.addCleanup(shutil.rmtree, out, True)
+        archive = package.build(out, "1.2.3")
+        self.assertEqual("predor-push-1.2.3.tar.gz", os.path.basename(archive))
+        with tarfile.open(archive) as tar:
+            members = {m.name: (m.mode, tar.extractfile(m).read().decode()) for m in tar}
+        self.assertEqual(sorted("predor-push-1.2.3/" + n for n in set(["adapter.yaml"] + listed())), sorted(members))
+        for name, (mode, text) in members.items():
+            rel = name.split("/", 1)[1]
+            expected = read(rel)
+            if rel == "adapter.yaml":
+                expected = expected.replace("version: 0.0.0", "version: 1.2.3").replace("push 0.0.0", "push 1.2.3")
+            elif rel == "predor-push.py":
+                expected = expected.replace('VERSION = "0.0.0"', 'VERSION = "1.2.3"')
+            self.assertEqual(expected, text, rel)
+            self.assertEqual(0o755 if rel == "predor-push.py" else 0o644, mode, rel)
+        with open(os.path.join(out, "SHA256SUMS")) as handle:
+            self.assertEqual("%s  predor-push-1.2.3.tar.gz\n" % package.sha256_file(archive), handle.read())
 
     def test_the_listed_files_are_the_package(self):
         files = listed()

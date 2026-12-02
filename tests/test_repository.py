@@ -11,7 +11,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 NETWORKS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "127.0.0.0/8", "0.0.0.0/32")]
-HOSTS = re.compile(r"^(localhost|127\.0\.0\.1|(.+\.)?example\.(org|com|net)|(api\.)?github\.com|semver\.org|www\.apache\.org|docs\.renovatebot\.com)$")
+HOSTS = re.compile(r"^(localhost|127\.0\.0\.1|(.+\.)?example\.(org|com|net)|(api\.)?github\.com|semver\.org|www\.conventionalcommits\.org|www\.apache\.org|docs\.renovatebot\.com)$")
 MAIL_DOMAINS = re.compile(r"^((.+\.)?example\.(org|com|net)|users\.noreply\.github\.com)$")
 IPV4 = re.compile(r"(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?![\w.]*\d)")
 URL = re.compile(r"\bhttps?://([A-Za-z0-9.-]+)")

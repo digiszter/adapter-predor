@@ -1,122 +1,56 @@
-# A release is made by a push to main whose VERSION has no GitHub Release yet: a merged pull request that bumps VERSION,
-# predor-push.py, adapter.yaml and the first CHANGELOG.md entry to X.Y.Z. The run builds the package with ./ci.sh dist (the
-# check runs once more, on Python 3.8), signs SHA256SUMS with the release key (an SSH signature, namespace "file",
-# principal release@adapter-predor: allowed_signers), creates the tag vX.Y.Z on that commit with its own token
-# and publishes the GitHub Release with predor-push-X.Y.Z.tar.gz, SHA256SUMS and SHA256SUMS.sig. Pushing the tag vX.Y.Z of a
-# commit on main by hand releases the same way. A version is released once and never replaced: a run whose version
-# already has a release does nothing, and a tag of that version on another commit fails the run. README.md, "Releases".
+# The release, with no manual step and no version written by hand: once CI has passed on a push to main, the commit
+# is released when a release input changed since the last published release (tools/release.py, README.md
+# "Releases"): the next version from the Conventional Commits and adapter.yaml, the changelog entry, the package
+# (tools/package.py) with the version written into it, SHA256SUMS signed with the release key (an SSH signature,
+# namespace "file", principal: the one key of allowed_signers), a draft release with the three files, the files
+# downloaded and compared, then the release published (GitHub makes the tag vX.Y.Z on the commit only then) and checked
+# once more. A commit that changes no release input (tests, docs, CI, tools) releases nothing, and says so.
+#
+# One run at a time, the newest waiting one first: a later run releases every change an earlier one did not. A run
+# that stopped half way left at most a draft: rerun it (or the next push, the daily run) deletes the draft and makes
+# the release. A published version is never made again or changed. CI not passed on a commit that needs a release
+# fails the run. The workflow is the adapter template's, unchanged: it names no adapter.
 name: release
 
 on:
-  push:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
     branches: [main]
-    tags: ['v*']
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.plan.outputs.version }}
-      release: ${{ steps.plan.outputs.release }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: a version without a release
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(cat VERSION)
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "the tag $GITHUB_REF_NAME is not v$version"; exit 1; }
-            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_SHA is not on main"; exit 1; }
-          fi
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$version")
-          case $code in
-            200) echo "v$version is released already: nothing to do"; release=no ;;
-            404) echo "v$version has no release yet"; release=yes ;;
-            *) echo "the release v$version: HTTP $code"; exit 1 ;;
-          esac
-          printf 'version=%s\nrelease=%s\n' "$version" "$release" >> "$GITHUB_OUTPUT"
+concurrency:
+  group: release
+  cancel-in-progress: false
 
+jobs:
   release:
-    needs: plan
-    if: needs.plan.outputs.release == 'yes'
+    # A workflow_run of a pull request whose branch is called main (a fork's) is no push to main.
+    if: >-
+      github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
-    concurrency:
-      group: release-${{ needs.plan.outputs.version }}
-      cancel-in-progress: false
+      actions: read
     env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.plan.outputs.version }}
-      TAG: v${{ needs.plan.outputs.version }}
+      SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      CI_CONCLUSION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.8'
-      # A run of the same version may have released it while this one waited.
-      - name: still without a release
-        id: still
-        run: |
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$TAG")
-          case $code in
-            200) echo "$TAG is released already: nothing to do"; echo go=no >> "$GITHUB_OUTPUT" ;;
-            404) echo go=yes >> "$GITHUB_OUTPUT" ;;
-            *) echo "the release $TAG: HTTP $code"; exit 1 ;;
-          esac
-      - name: ./ci.sh dist
-        if: steps.still.outputs.go == 'yes'
-        run: ./ci.sh dist dist
-      - name: sign SHA256SUMS
-        if: steps.still.outputs.go == 'yes'
+      # The runner's own Python 3: CI's Python 3.8 check runs the release's tests (tests/test_release.py).
+      - name: tools/release.py release
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-        run: |
-          [ -n "$RELEASE_SIGNING_KEY" ] || { echo "the secret RELEASE_SIGNING_KEY is not set"; exit 1; }
-          key="$RUNNER_TEMP/release.key"
-          (umask 077 && printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key")
-          ssh-keygen -q -Y sign -f "$key" -n file dist/SHA256SUMS
-          shred -u "$key"
-          ssh-keygen -Y verify -f allowed_signers -I release@adapter-predor -n file -s dist/SHA256SUMS.sig < dist/SHA256SUMS
-      # Only now, as a release tag can be neither moved nor deleted: a failed build leaves no tag behind. A tag made
-      # with the run's own token starts no new run. A tag of this version on this commit (pushed by hand, or by a run
-      # that failed after tagging) is used as it is.
-      - name: tag the commit
-        if: steps.still.outputs.go == 'yes'
-        run: |
-          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" \
-            -d "{\"ref\":\"refs/tags/$TAG\",\"sha\":\"$GITHUB_SHA\"}" "$api/git/refs")
-          case $code in
-            201) echo "tagged $GITHUB_SHA as $TAG" ;;
-            422) echo "$TAG exists" ;;
-            *) echo "creating $TAG: HTTP $code"; exit 1 ;;
-          esac
-          ref=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/ref/tags/$TAG")
-          sha=$(printf '%s' "$ref" | jq -r .object.sha)
-          if [ "$(printf '%s' "$ref" | jq -r .object.type)" = tag ]; then
-            sha=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$api/git/tags/$sha" | jq -r .object.sha)
-          fi
-          [ "$sha" = "$GITHUB_SHA" ] || { echo "$TAG is on $sha, not on $GITHUB_SHA"; exit 1; }
-      - name: publish the release
-        if: steps.still.outputs.go == 'yes'
-        run: |
-          awk -v v="$VERSION" '/^## / { on = ($2 == v) ; next } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "CHANGELOG.md has no entry for $VERSION"; exit 1; }
-          printf '\nVerify before installing: README.md, "Releases".\n' >> "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" --verify-tag --title "predor-push $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
-            "dist/predor-push-$VERSION.tar.gz" dist/SHA256SUMS dist/SHA256SUMS.sig
+        run: python3 -B tools/release.py release --sha "$SHA" ${CI_CONCLUSION:+--ci "$CI_CONCLUSION"}
