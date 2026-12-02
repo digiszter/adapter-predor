@@ -420,6 +420,19 @@ class OperatorTest(Base):
         self.assertEqual([], self.host.requests, "the reading commands send nothing")
         self.assertFalse(os.path.exists(self.state))
 
+    def test_the_dry_runs_options_alone(self):
+        for args, says in ((("--after", "8"), "--after: only with --dry-run"),
+                           (("--limit", "5"), "--limit: only with --dry-run"),
+                           (("--people",), "--people: only with --dry-run"),
+                           (("--status", "--after", "8"), "--after: only with --dry-run"),
+                           (("--since", "2026-11-01"), "--since: only with --dry-run or --doors")):
+            with self.subTest(args):
+                code, out, err = self.run_cli(*args)
+                self.assertEqual((2, ""), (code, out))
+                self.assertIn(says, err)
+        self.assertEqual([], self.host.requests, "a refused command sends nothing")
+        self.assertFalse(os.path.exists(self.state))
+
     def test_a_nameless_card_holder(self):
         self.predor.person(" ", "", ["1000007"])
         code, _, err = self.run_cli()

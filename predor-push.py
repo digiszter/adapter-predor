@@ -45,7 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 FUNCTION = "core.entry_system"
 FUNCTION_VERSION = "1.0"
 
@@ -792,13 +792,20 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="print the messages that would be sent, send nothing")
     parser.add_argument("--after", type=int, help="dry run: the events after this Predor event id")
     parser.add_argument("--since", default=None, help="dry run, --doors: from this day (YYYY-MM-DD)")
-    parser.add_argument("--limit", type=int, default=MAX_BATCH, help="dry run: rows read at most")
+    parser.add_argument("--limit", type=int, help="dry run: rows read at most (default %d)" % MAX_BATCH)
     parser.add_argument("--people", action="store_true", help="dry run: the person directory instead")
     parser.add_argument("--set-cursor", metavar="ID|YYYY-MM-DD", help="move the cursor (the next run sends the events after it)")
     args = parser.parse_args(argv)
     try:
         if args.since is not None and not DAY.match(args.since):
             raise ConfigError("--since: a day, YYYY-MM-DD")
+        # the dry run's options mean nothing to another command: refused, not ignored
+        for name, value in (("--after", args.after), ("--limit", args.limit), ("--people", args.people or None)):
+            if value is not None and not args.dry_run:
+                raise ConfigError("%s: only with --dry-run" % name)
+        if args.since is not None and not (args.dry_run or args.doors):
+            raise ConfigError("--since: only with --dry-run or --doors")
+        args.limit = MAX_BATCH if args.limit is None else args.limit
         if args.check or args.doors or args.dry_run:
             cfg = config(need_host=False)
             if args.check:
