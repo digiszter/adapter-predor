@@ -2,6 +2,11 @@
 
 The adapter's versions (`VERSION`; Semantic Versioning). The School OS side it talks to is in `README.md`, "Compatibility".
 
+## 1.0.3 — 2026-12-02
+
+- The dry run's options (`--after`, `--limit`, `--people`) and `--since` (the dry run's and `--doors`') are refused with
+  exit code 2 when given to another command, instead of being ignored: `predor-push --after 8` ran a real delivery.
+
 ## 1.0.2 — 2026-12-01
 
 - The ids missing after the cursor are checked before the delivery, not after it: a delivery acknowledged only in part
