@@ -1,6 +1,6 @@
 {
  "adapter": "predor-push",
- "version": "1.0.3",
+ "version": "0.0.0",
  "function": "core.entry_system",
  "function_version": "1.0",
  "time_zone": "Europe/Budapest",

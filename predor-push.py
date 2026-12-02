@@ -45,7 +45,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1.0.3"
+# A checkout is no release: the release package carries its version on this line (tools/package.py).
+VERSION = "0.0.0"
 FUNCTION = "core.entry_system"
 FUNCTION_VERSION = "1.0"
 

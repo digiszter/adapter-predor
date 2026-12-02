@@ -1,8 +1,9 @@
 # The package manifest of predor-push for sos-adapter (schema sos-adapter/adapter/v1): what the package holds, what it
 # needs, its units and its settings. sos-adapter installs, updates and rolls it back; README.md, "Install".
+# `version` and `check.expect` hold 0.0.0 here: the release package carries its version in them (tools/package.py).
 schema: sos-adapter/adapter/v1
 adapter: predor.entry-system
-version: 1.0.3
+version: 0.0.0
 description: "Predor Enterprise Server access control passes and card holders, pushed to School OS"
 compatibility:
   cli:
@@ -24,7 +25,7 @@ files:
   - path: LICENSE
 check:
   argv: ["{release}/predor-push.py", --version]
-  expect: predor-push 1.0.3
+  expect: predor-push 0.0.0
 units:
   - name: predor-push.service
     file: units/predor-push.service
