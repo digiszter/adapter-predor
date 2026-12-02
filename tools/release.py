@@ -172,16 +172,22 @@ def changed(root, old, new):
 # The commits and their levels -----------------------------------------------------------------------------------------
 
 def commits(root, old, new, paths):
-    """[(sha, subject, body)] of the commits after old up to new that changed one of paths, oldest first."""
+    """[(sha, subject, body)] of the commits after old up to new that changed one of paths, oldest first. A merge is
+    one of them when it changed a path itself (git's path-limited history shows a merge only when it is unlike every
+    parent there: a change of its own, or of both sides) and its subject is a Conventional Commit: its class counts,
+    like any commit's. One without ("Merge pull request #N ...") would be a patch, the least a due release is: it is
+    left out, so the changelog does not list the merges of pull requests that touched the same file."""
     if not paths:
         return []
     span = "%s..%s" % (old, new) if old else new
-    out = git(root, "log", "--no-merges", "--reverse", "--format=%H%x00%s%x00%b%x1e", span, "--", *paths)
+    out = git(root, "log", "--reverse", "--format=%H%x00%P%x00%s%x00%b%x1e", span, "--", *paths)
     found = []
     for record in out.split("\x1e"):
         record = record.strip("\n")
         if record:
-            sha, subject, body = record.split("\x00", 2)
+            sha, parents, subject, body = record.split("\x00", 3)
+            if len(parents.split()) > 1 and not SUBJECT.match(subject):
+                continue
             found.append((sha, subject, body))
     return found
 

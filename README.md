@@ -188,7 +188,9 @@ input** changed since the last published release:
 The version is the last one raised by the [Conventional Commits](https://www.conventionalcommits.org) of the commits
 that changed an input, so the commit's type is the change's Semantic Versioning class and reviewed with it: a breaking
 change (`feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer) raises the major, `feat` the minor, anything else the patch.
-Below 1.0.0 a breaking change raises the minor and anything else the patch. A breaking change is what needs the
+Below 1.0.0 a breaking change raises the minor and anything else the patch. A merge commit that changed an input
+itself (a conflict resolved, a change made while merging) counts by its own subject when that is a Conventional Commit;
+a "Merge pull request" subject adds no entry. A breaking change is what needs the
 installation to act: a renamed or a new required setting, another function or contract major, a state format an old
 release cannot read. `adapter.yaml` sets a floor: a new required setting, a state format one side cannot read, a
 function dropped or of another major is a breaking change whatever the commits say, and `./ci.sh` fails on the pull

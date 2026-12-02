@@ -305,6 +305,50 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual("major", release.level("refactor: x", "\n\nBREAKING CHANGE: the settings")[0])
         self.assertEqual(("patch", "other", "Update the thing"), release.level("Update the thing", ""))
 
+    def test_a_merge_commit_counts_by_its_own_change(self):
+        self.write({"demo.py": "one = 1\ntwo = 2\nthree = 3\n"})
+        self.run_release()
+        self.merge("fix: the base", {"demo.py": "one = 1\ntwo = 2\nthree = 3\n"})
+        self.assertEqual("0.1.1", self.run_release()["version"])
+
+        def merge_branch(branch, message, files=None):
+            git(self.root, "merge", "-q", "--no-ff", "--no-commit", branch)
+            self.write(files or {})
+            git(self.root, "add", "-A")
+            git(self.root, "commit", "-q", "-m", message)
+            sha = git(self.root, "rev-parse", "HEAD")
+            git(self.root, "update-ref", "refs/remotes/origin/main", sha)
+            return sha
+
+        # Pull requests merged as GitHub does ("Merge pull request ..."), one of them on a file main changed too: the
+        # merges are no entries, their commits are.
+        git(self.root, "checkout", "-q", "-b", "topic")
+        self.merge("fix: the first line", {"demo.py": "one = 10\ntwo = 2\nthree = 3\n"})
+        git(self.root, "checkout", "-q", "main")
+        self.merge("fix: the last line", {"demo.py": "one = 1\ntwo = 2\nthree = 30\n"})
+        merge_branch("topic", "Merge pull request #2 from o/topic")
+        with open(os.path.join(self.root, "demo.py")) as handle:
+            self.assertEqual("one = 10\ntwo = 2\nthree = 30\n", handle.read())
+        self.assertEqual("0.1.2", self.run_release()["version"])
+        text = self.package_of("v0.1.2")["CHANGELOG.md"]
+        self.assertIn("## 0.1.2 — 2026-01-02\n\n### Fixes\n\n- the first line\n- the last line\n", text)
+        self.assertNotIn("Merge pull request", text)
+
+        # A change made in the merge itself, said in its message: its class counts (below 1.0.0 the minor).
+        git(self.root, "checkout", "-q", "-b", "side")
+        self.merge("test: a case", {"tests/test_demo.py": "# a case\n"})
+        git(self.root, "checkout", "-q", "main")
+        merge_branch("side", "feat!: change the program contract", {"demo.py": "one = 10\nthree = 30\n"})
+        with mock.patch.object(release, "REPO", self.root):
+            out = []
+            self.assertEqual(0, release.offline_plan(self.root, out.append))
+            self.assertIn("merging this releases 0.2.0 (major change, a minor below 1.0.0)", out[0])
+        self.assertEqual("0.2.0", self.run_release()["version"])
+        self.assertIn("## 0.2.0 — 2026-01-02\n\n### Breaking changes\n\n- change the program contract\n",
+                      self.package_of("v0.2.0")["CHANGELOG.md"])
+        # From 1.0.3 the same merge is the major.
+        self.assertEqual((2, 0, 0), release.raised((1, 0, 3), release.level("feat!: change the program contract", "")[0]))
+
     def test_two_merges_before_a_run_lose_nothing(self):
         self.run_release()
         first = self.merge("fix: one", {"demo.py": "print(1)\n"})
