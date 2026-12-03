@@ -9,7 +9,7 @@
 # One run at a time, the newest waiting one first: a later run releases every change an earlier one did not. A run
 # that stopped half way left at most a draft: rerun it (or the next push, the daily run) deletes the draft and makes
 # the release. A published version is never made again or changed. CI not passed on a commit that needs a release
-# fails the run. The workflow is the adapter template's, unchanged: it names no adapter.
+# fails the run. The workflow names no adapter: every adapter repository uses the same file.
 name: release
 
 on:

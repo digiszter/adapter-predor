@@ -299,9 +299,8 @@ def entry(version, date, paths, found):
 
 
 def changelog(root, head, version, released=None):
-    """CHANGELOG.md of `version` released from head: the checkout's heading and its entries written before the
-    releases were automatic, below them every release after those (of `released`, when given), generated from the
-    history."""
+    """CHANGELOG.md of `version` released from head: the checkout's heading and the entries it already holds, above
+    them every newer release (of `released`, when given), generated from the history."""
     text = git(root, "show", "%s:CHANGELOG.md" % head)
     at = text.find("\n## ")
     heading, kept = (text, "") if at < 0 else (text[:at + 1], text[at + 1:])
@@ -553,7 +552,7 @@ class Release:
                     handle.write(files[name])
             verify_signature(work, git(root, "show", "%s:allowed_signers" % at))
             if package.MANIFEST_LINES[0].search(manifest).group(2) != package.PLACEHOLDER:
-                self.say("the release v%s (built before the automatic releases): its signature and digest verified"
+                self.say("the release v%s (its version written in its commit): its signature and digest verified"
                          % version)
                 return
             again = packager(root, at, work).contents(tree(root, at), version)
