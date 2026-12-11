@@ -18,11 +18,13 @@ input: a breaking change (`type!:` or a `BREAKING CHANGE:` footer) the major, `f
 patch; below 1.0.0 a breaking change raises the minor and everything else the patch. adapter.yaml sets a floor: a new
 required setting, a state format one side cannot read, or a function's contract dropped or of another major is a
 breaking change. The first release is 0.1.0. A version is released once: one whose tag exists is never made again.
+A release is tagged X.Y.Z; the earlier releases keep their tags vX.Y.Z, which count the same (the last release, the
+changelog, a version taken).
 
 The release itself (only in the workflow, with the run's token): the last published release from GitHub's API, the
 inputs compared, CI's conclusion on SHA, the package (tools/package.py) with the generated CHANGELOG.md, SHA256SUMS
 signed with RELEASE_SIGNING_KEY, a draft release with the three files, the files downloaded and compared, then
-published (GitHub makes the tag vX.Y.Z on SHA only then), downloaded and compared again, the tag checked. A run that
+published (GitHub makes the tag X.Y.Z on SHA only then), downloaded and compared again, the tag checked. A run that
 stops half way leaves a draft at most, which the next run deletes; a published release is never changed."""
 
 import argparse
@@ -50,7 +52,7 @@ import package  # noqa: E402
 FIRST = "0.1.0"
 DOCS = ("README.md", "CHANGELOG.md")
 PACKAGING = ("tools/package.py",)
-TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+TAG = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 SUBJECT = re.compile(r"^(?P<type>[A-Za-z]+)(?:\([^)]*\))?(?P<bang>!)?: (?P<text>.+)$")
 BREAKING = re.compile(r"^BREAKING[ -]CHANGE: ", re.M)
 LEVELS = ("patch", "minor", "major")
@@ -84,6 +86,11 @@ def parse(version):
 
 def show(version):
     return "%d.%d.%d" % version
+
+
+def tags_of(version):
+    """The tags of a version: X.Y.Z, and vX.Y.Z as the earlier releases are tagged."""
+    return (version, "v" + version)
 
 
 def raised(version, level):
@@ -267,17 +274,19 @@ def plan(root, head, last):
 # The changelog --------------------------------------------------------------------------------------------------------
 
 def release_tags(root, head, released=None):
-    """[(version, commit)] of the tags vX.Y.Z in head's history, oldest first: only those of `released` (versions)
-    when given, and each on a descendant of the one before (a tag on an older commit is no release of it)."""
-    tags = []
-    for name in git(root, "tag", "--list", "v*", "--merged", head).split():
+    """[(version, commit, tag)] of the tags X.Y.Z and vX.Y.Z in head's history, oldest first: only those of
+    `released` (versions) when given, one per version (X.Y.Z before vX.Y.Z), and each on a descendant of the one before
+    (a tag on an older commit is no release of it)."""
+    tags = {}
+    for name in sorted(git(root, "tag", "--list", "--merged", head).split(), key=lambda name: name.startswith("v")):
         match = TAG.match(name)
-        if match and (released is None or name[1:] in released):
-            tags.append((tuple(int(n) for n in match.groups()), git(root, "rev-list", "-n", "1", name)))
+        number = tuple(int(n) for n in match.groups()) if match else None
+        if match and number not in tags and (released is None or show(number) in released):
+            tags[number] = (git(root, "rev-list", "-n", "1", name), name)
     out = []
-    for number, commit in sorted(tags):
+    for number, (commit, name) in sorted(tags.items()):
         if not out or ok(root, "merge-base", "--is-ancestor", out[-1][1], commit):
-            out.append((number, commit))
+            out.append((number, commit, name))
     return out
 
 
@@ -306,7 +315,7 @@ def changelog(root, head, version, released=None):
     heading, kept = (text, "") if at < 0 else (text[:at + 1], text[at + 1:])
     newest = re.match(r"## (\d+\.\d+\.\d+) ", kept)
     newest = parse(newest.group(1)) if newest else None
-    releases = [item for item in release_tags(root, head, released) if item[0] < parse(version)]
+    releases = [item[:2] for item in release_tags(root, head, released) if item[0] < parse(version)]
     releases.append((parse(version), git(root, "rev-parse", head)))
     entries = []
     previous = None
@@ -490,28 +499,28 @@ class Release:
         last = None
         if published:
             number, item = published[0]
-            version = show(number)
+            version, tag = show(number), item["tag_name"]
             names = [asset["name"] for asset in item.get("assets", [])]
-            at = self.github.tag(item["tag_name"])
+            at = self.github.tag(tag)
             if not at or not ok(root, "cat-file", "-e", at + "^{commit}"):
-                raise Failure("the release v%s has no tag on a commit of this repository's history" % version)
+                raise Failure("the release %s has no tag on a commit of this repository's history" % tag)
             missing = [n for n in assets_of(package.program(git(root, "show", "%s:adapter.yaml" % at)), version)
                        if n not in names]
             if missing:
-                raise Failure("the release v%s lacks %s: a published release is never changed; an owner decides "
-                              "(README.md, \"Releases\")" % (version, ", ".join(missing)))
+                raise Failure("the release %s lacks %s: a published release is never changed; an owner decides "
+                              "(README.md, \"Releases\")" % (tag, ", ".join(missing)))
             self.verify_published(version, item, at)
             last = (version, at)
             if last[1] == sha:
-                self.say("%s is released as v%s: nothing to do" % (sha, version))
+                self.say("%s is released as %s: nothing to do" % (sha, tag))
                 return {"released": False, "version": version}
             if ok(root, "merge-base", "--is-ancestor", sha, last[1]):
-                self.say("%s is contained in the release v%s (%s): nothing to do" % (sha, version, last[1]))
+                self.say("%s is contained in the release %s (%s): nothing to do" % (sha, tag, last[1]))
                 return {"released": False, "version": version}
             if not ok(root, "merge-base", "--is-ancestor", last[1], sha):
-                raise Failure("the release v%s (%s) is not in %s's history" % (version, last[1], sha))
+                raise Failure("the release %s (%s) is not in %s's history" % (tag, last[1], sha))
         result = plan(root, sha, last)
-        since = "v%s (%s)" % last if last else "the start (no release yet)"
+        since = "%s (%s)" % (tag, last[1]) if last else "the start (no release yet)"
         if not result["due"]:
             self.say("no release input changed since %s: nothing to release" % since)
             return {"released": False, "version": last[0] if last else None}
@@ -523,7 +532,7 @@ class Release:
             if self.ci == "pending":
                 self.say("CI has not finished on %s: its completion starts the release" % sha)
                 return {"released": False, "version": last[0] if last else None, "waiting": True}
-            raise Failure("CI's conclusion on %s is %s, not success: v%s is not released until CI passes on it (rerun "
+            raise Failure("CI's conclusion on %s is %s, not success: %s is not released until CI passes on it (rerun "
                           "CI, or fix main)" % (sha, self.ci or "missing (no run)", result["version"]))
         version = self.free(result["version"], sha, published)
         return self.publish(name, version, result)
@@ -534,17 +543,17 @@ class Release:
         archive's files those of its commit, read again with that commit's own tools/package.py (a later change of the
         packaging or of the changelog's wording does not make an older release fail; CHANGELOG.md is checked for the
         version's entry only)."""
-        root = self.root
+        root, tag = self.root, item["tag_name"]
         manifest = git(root, "show", "%s:adapter.yaml" % at)
         names = assets_of(package.program(manifest), version)
         files = {asset["name"]: self.github.download(asset) for asset in item["assets"] if asset["name"] in names}
         if any(files.get(name) is None for name in names):
-            raise Failure("the release v%s's files could not be downloaded" % version)
+            raise Failure("the release %s's files could not be downloaded" % tag)
         archive = names[0]
         sums = files["SHA256SUMS"].decode("utf-8", "replace").splitlines()
         if "%s  %s" % (hashlib.sha256(files[archive]).hexdigest(), archive) not in sums:
-            raise Failure("the release v%s's %s is not the one its SHA256SUMS names: a published release is never "
-                          "changed; an owner decides (README.md, \"Releases\")" % (version, archive))
+            raise Failure("the release %s's %s is not the one its SHA256SUMS names: a published release is never "
+                          "changed; an owner decides (README.md, \"Releases\")" % (tag, archive))
         work = tempfile.mkdtemp(prefix="release-check-")
         try:
             for name in names:
@@ -552,8 +561,8 @@ class Release:
                     handle.write(files[name])
             verify_signature(work, git(root, "show", "%s:allowed_signers" % at))
             if package.MANIFEST_LINES[0].search(manifest).group(2) != package.PLACEHOLDER:
-                self.say("the release v%s (its version written in its commit): its signature and digest verified"
-                         % version)
+                self.say("the release %s (its version written in its commit): its signature and digest verified"
+                         % tag)
                 return
             again = packager(root, at, work).contents(tree(root, at), version)
             built = {rel: (mode, data) for rel, mode, data in again}
@@ -564,25 +573,27 @@ class Release:
             log = found.pop("CHANGELOG.md", (0, b""))
             built.pop("CHANGELOG.md", None)
             if found != built or ("\n## %s " % version).encode() not in log[1]:
-                raise Failure("the release v%s's %s is not the package of its commit %s: a published release is "
-                              "never changed; an owner decides (README.md, \"Releases\")" % (version, archive, at))
+                raise Failure("the release %s's %s is not the package of its commit %s: a published release is "
+                              "never changed; an owner decides (README.md, \"Releases\")" % (tag, archive, at))
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        self.say("the release v%s verified: its signature, its digest, the package of %s" % (version, at))
+        self.say("the release %s verified: its signature, its digest, the package of %s" % (tag, at))
 
     def free(self, version, sha, published):
-        """The version, or the next patch while it is taken (its tag exists elsewhere, or a release has it)."""
+        """The version, or the next patch while it is taken (a release has it, its tag X.Y.Z exists elsewhere, or its
+        tag vX.Y.Z of an earlier release exists at all)."""
         taken = {show(number) for number, _ in published}
         while True:
-            at = self.github.tag("v" + version)
-            if version not in taken and (at is None or at == sha):
+            at, legacy = (self.github.tag(name) for name in tags_of(version))
+            if version not in taken and (at is None or at == sha) and legacy is None:
                 return version
-            self.say("v%s is taken (%s): never made again; the next patch" % (version, "a release" if version in taken
-                                                                              else "its tag is on %s" % at))
+            why = "a release" if version in taken else "its tag is on %s" % at if at not in (None, sha) \
+                else "the tag v%s is on %s" % (version, legacy)
+            self.say("%s is taken (%s): never made again; the next patch" % (version, why))
             version = show(raised(parse(version), "patch"))
 
     def publish(self, name, version, result):
-        root, sha, tag = self.root, self.sha, "v" + version
+        root, sha, tag = self.root, self.sha, version
         if not self.key:
             raise Failure("the secret RELEASE_SIGNING_KEY is not set: README.md, \"Releases\"")
         allowed = git(root, "show", "%s:allowed_signers" % sha)
@@ -602,8 +613,8 @@ class Release:
                     built[asset] = handle.read()
             body = notes(text, version) + "\nVerify before installing: README.md, \"Releases\".\n"
             for item in self.github.releases():
-                if item.get("draft") and item.get("tag_name") == tag:
-                    self.say("deleting the draft %s left by an earlier run" % tag)
+                if item.get("draft") and item.get("tag_name") in tags_of(version):
+                    self.say("deleting the draft %s left by an earlier run" % item["tag_name"])
                     self.github.call("DELETE", "/releases/%d" % item["id"])
             draft = self.github.call("POST", "/releases", {"tag_name": tag, "target_commitish": sha,
                                                           "name": "%s %s" % (name, version), "body": body,
@@ -647,7 +658,7 @@ def offline_plan(root, out):
     tags = release_tags(root, "HEAD")
     last = (show(tags[-1][0]), tags[-1][1]) if tags else None
     result = plan(root, "HEAD", last)
-    since = "v%s" % last[0] if last else "the start (no release tag yet)"
+    since = tags[-1][2] if tags else "the start (no release tag yet)"
     if not result["due"]:
         out("release plan: no release input changed since %s: merging this releases nothing" % since)
         return 0

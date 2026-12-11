@@ -247,8 +247,8 @@ class ReleaseTest(unittest.TestCase):
         first = git(self.root, "rev-parse", "HEAD")
         self.assertEqual({"released": True, "version": "0.1.0"}, {k: v for k, v in self.run_release().items()
                                                                 if k in ("released", "version")})
-        self.assertEqual(first, self.github.tag("v0.1.0"))
-        files = self.package_of("v0.1.0")
+        self.assertEqual(first, self.github.tag("0.1.0"))
+        files = self.package_of("0.1.0")
         self.assertIn("\nversion: 0.1.0\n", files["adapter.yaml"])
         self.assertIn("\n  expect: demo 0.1.0\n", files["adapter.yaml"])
         self.assertIn('\nVERSION = "0.1.0"\n', files["demo/__init__.py"])
@@ -265,25 +265,25 @@ class ReleaseTest(unittest.TestCase):
                                                        "renovate.json": "{}\n"})
         self.merge("chore: the check", {"ci.sh": "#!/bin/sh\n", "tools/release.py": "# the release\n"})
         self.assertFalse(self.run_release()["released"])
-        self.assertIn("no release input changed since v0.1.0", self.lines[-1])
-        self.assertEqual(["v0.1.0"], self.github.published())
+        self.assertIn("no release input changed since 0.1.0", self.lines[-1])
+        self.assertEqual(["0.1.0"], self.github.published())
 
         # The program changes: the next patch, its entry from the commit.
         fix = self.merge("fix(demo): print the right thing", {"demo.py": "#!/usr/bin/env python3\nprint('ok')\n"})
         self.assertEqual("0.1.1", self.run_release()["version"])
-        self.assertEqual(fix, self.github.tag("v0.1.1"))
-        files = self.package_of("v0.1.1")
+        self.assertEqual(fix, self.github.tag("0.1.1"))
+        files = self.package_of("0.1.1")
         self.assertEqual("#!/usr/bin/env python3\nprint('ok')\n", files["demo.py"])
         self.assertIn("# demo\n\nMore.\n", files["README.md"])
         self.assertIn("## 0.1.1 — 2026-01-02\n\n### Fixes\n\n- print the right thing\n\n## 0.1.0 — ",
                       files["CHANGELOG.md"])
-        body = [item["body"] for item in self.github.releases if item["tag_name"] == "v0.1.1"][0]
+        body = [item["body"] for item in self.github.releases if item["tag_name"] == "0.1.1"][0]
         self.assertTrue(body.startswith("### Fixes\n\n- print the right thing\n"), body)
 
         # Released already: a rerun of the same commit changes nothing.
         self.assertFalse(self.run_release()["released"])
-        self.assertIn("is released as v0.1.1", self.lines[-1])
-        self.assertEqual(["v0.1.0", "v0.1.1"], self.github.published())
+        self.assertIn("is released as 0.1.1", self.lines[-1])
+        self.assertEqual(["0.1.0", "0.1.1"], self.github.published())
 
     def test_the_version_follows_the_commits_and_the_manifest(self):
         self.run_release()
@@ -330,7 +330,7 @@ class ReleaseTest(unittest.TestCase):
         with open(os.path.join(self.root, "demo.py")) as handle:
             self.assertEqual("one = 10\ntwo = 2\nthree = 30\n", handle.read())
         self.assertEqual("0.1.2", self.run_release()["version"])
-        text = self.package_of("v0.1.2")["CHANGELOG.md"]
+        text = self.package_of("0.1.2")["CHANGELOG.md"]
         self.assertIn("## 0.1.2 — 2026-01-02\n\n### Fixes\n\n- the first line\n- the last line\n", text)
         self.assertNotIn("Merge pull request", text)
 
@@ -345,7 +345,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn("merging this releases 0.2.0 (major change, a minor below 1.0.0)", out[0])
         self.assertEqual("0.2.0", self.run_release()["version"])
         self.assertIn("## 0.2.0 — 2026-01-02\n\n### Breaking changes\n\n- change the program contract\n",
-                      self.package_of("v0.2.0")["CHANGELOG.md"])
+                      self.package_of("0.2.0")["CHANGELOG.md"])
         # From 1.0.3 the same merge is the major.
         self.assertEqual((2, 0, 0), release.raised((1, 0, 3), release.level("feat!: change the program contract", "")[0]))
 
@@ -355,20 +355,20 @@ class ReleaseTest(unittest.TestCase):
         second = self.merge("feat: two", {"demo/__init__.py": 'NAME = "demo"\nVERSION = "0.0.0"\nTWO = 2\n'})
         # The run of the later push comes first (the earlier one waited and was replaced): it releases both.
         self.assertEqual("0.1.1", self.run_release(second)["version"])
-        self.assertIn("### Features\n\n- two\n\n### Fixes\n\n- one\n", self.package_of("v0.1.1")["CHANGELOG.md"])
-        # The earlier push's run, late: its change is in v0.1.1.
+        self.assertIn("### Features\n\n- two\n\n### Fixes\n\n- one\n", self.package_of("0.1.1")["CHANGELOG.md"])
+        # The earlier push's run, late: its change is in 0.1.1.
         self.assertFalse(self.run_release(first)["released"])
-        self.assertIn("is contained in the release v0.1.1", self.lines[-1])
+        self.assertIn("is contained in the release 0.1.1", self.lines[-1])
         # One after the other: each its own release.
         third = self.merge("fix: three", {"demo.py": "print(3)\n"})
         fourth = self.merge("fix: four", {"demo.py": "print(4)\n"})
         self.assertEqual("0.1.2", self.run_release(third)["version"])
         self.assertEqual("0.1.3", self.run_release(fourth)["version"])
-        self.assertEqual(["v0.1.0", "v0.1.1", "v0.1.2", "v0.1.3"], self.github.published())
-        self.assertEqual((third, fourth), (self.github.tag("v0.1.2"), self.github.tag("v0.1.3")))
+        self.assertEqual(["0.1.0", "0.1.1", "0.1.2", "0.1.3"], self.github.published())
+        self.assertEqual((third, fourth), (self.github.tag("0.1.2"), self.github.tag("0.1.3")))
         self.assertIn("## 0.1.3 — 2026-01-02\n\n### Fixes\n\n- four\n\n"
                       "## 0.1.2 — 2026-01-02\n\n### Fixes\n\n- three\n",
-                      self.package_of("v0.1.3")["CHANGELOG.md"])
+                      self.package_of("0.1.3")["CHANGELOG.md"])
 
     def test_a_run_stopped_half_way_is_made_good(self):
         self.run_release()
@@ -379,26 +379,26 @@ class ReleaseTest(unittest.TestCase):
         # A draft with one of the three files: no tag, nothing published.
         drafts = [item for item in self.github.releases if item["draft"]]
         self.assertEqual((1, 1), (len(drafts), len(drafts[0]["assets"])))
-        self.assertIsNone(self.github.tag("v0.1.1"))
-        self.assertEqual(["v0.1.0"], self.github.published())
+        self.assertIsNone(self.github.tag("0.1.1"))
+        self.assertEqual(["0.1.0"], self.github.published())
         self.github.fail_upload = 0
         self.assertEqual("0.1.1", self.run_release()["version"])
-        self.assertIn("deleting the draft v0.1.1 left by an earlier run", self.lines)
+        self.assertIn("deleting the draft 0.1.1 left by an earlier run", self.lines)
         self.assertEqual([], [item for item in self.github.releases if item["draft"]])
-        self.assertEqual(3, len(self.github.files("v0.1.1")))
-        self.package_of("v0.1.1")
+        self.assertEqual(3, len(self.github.files("0.1.1")))
+        self.package_of("0.1.1")
 
     def test_every_run_checks_the_last_published_release(self):
         sha = git(self.root, "rev-parse", "HEAD")
         self.run_release()
-        item = [item for item in self.github.releases if item["tag_name"] == "v0.1.0"][0]
+        item = [item for item in self.github.releases if item["tag_name"] == "0.1.0"][0]
         ids = {asset["name"]: asset["id"] for asset in item["assets"]}
         good = dict(self.github.assets)
         # A run stopped after publishing, before its check: the next run (a rerun) downloads and checks the files.
         self.lines[:] = []
         self.assertFalse(self.run_release()["released"])
-        self.assertEqual(["the release v0.1.0 verified: its signature, its digest, the package of %s" % sha,
-                          "%s is released as v0.1.0: nothing to do" % sha], self.lines)
+        self.assertEqual(["the release 0.1.0 verified: its signature, its digest, the package of %s" % sha,
+                          "%s is released as 0.1.0: nothing to do" % sha], self.lines)
         self.github.fail_download = True
         with self.assertRaises(release.Failure) as caught:
             self.run_release()
@@ -428,7 +428,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("is not the package of its commit", str(caught.exception.code))
         self.github.assets.update(good)
         self.assertFalse(self.run_release()["released"])
-        # A later change of the packaging: v0.1.0 is still checked with the packaging it was built with.
+        # A later change of the packaging: 0.1.0 is still checked with the packaging it was built with.
         with open(os.path.join(self.root, "tools", "package.py")) as handle:
             source = handle.read()
         old = 'elif rel == "adapter.yaml":\n            data = stamp(rel, data, version, strict)\n'
@@ -436,7 +436,7 @@ class ReleaseTest(unittest.TestCase):
         self.merge("fix: a line more in the packaged manifest", {"tools/package.py": source.replace(
             old, old.replace("strict)\n", 'strict) + b"# packaged\\n"\n'))})
         self.assertEqual("0.1.1", self.run_release()["version"])
-        self.assertIn("the release v0.1.0 verified: its signature, its digest, the package of %s" % sha, self.lines)
+        self.assertIn("the release 0.1.0 verified: its signature, its digest, the package of %s" % sha, self.lines)
 
     def test_a_file_of_the_program_must_be_listed(self):
         self.run_release()
@@ -448,11 +448,11 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             package.build(os.path.join(self.tmp, "dist"), "0.1.1", read=release.tree(self.root, sha))
         self.assertIn("adapter.yaml does not list demo/extra.py", str(caught.exception.code))
-        self.assertEqual(["v0.1.0"], self.github.published())
+        self.assertEqual(["0.1.0"], self.github.published())
         self.merge("chore: list the module", {"adapter.yaml": MANIFEST.replace(
             "  - path: demo/__init__.py\n", "  - path: demo/__init__.py\n  - path: demo/extra.py\n")})
         self.assertEqual("0.1.1", self.run_release()["version"])
-        self.assertEqual("EXTRA = 1\n", self.package_of("v0.1.1")["demo/extra.py"])
+        self.assertEqual("EXTRA = 1\n", self.package_of("0.1.1")["demo/extra.py"])
         # A package of its own at the top, imported (here inside a function) by a listed file: it is the program's too.
         sha = self.merge("feat: a helper", {"helper/__init__.py": "", "helper/sub.py": "VALUE = 1\n",
                                             "demo/extra.py": "def load():\n    from helper.sub import VALUE\n"
@@ -467,44 +467,98 @@ class ReleaseTest(unittest.TestCase):
             "  - path: demo/__init__.py\n", "  - path: demo/__init__.py\n  - path: demo/extra.py\n"
             "  - path: helper/__init__.py\n  - path: helper/sub.py\n")})
         self.assertEqual("0.1.2", self.run_release()["version"])
-        self.assertEqual("VALUE = 1\n", self.package_of("v0.1.2")["helper/sub.py"])
+        self.assertEqual("VALUE = 1\n", self.package_of("0.1.2")["helper/sub.py"])
 
     def test_a_tag_without_its_release_on_the_commit_is_completed(self):
         self.run_release()
         sha = self.merge("fix: one", {"demo.py": "print(1)\n"})
-        git(self.root, "tag", "v0.1.1", sha)     # an older release run that tagged first, then stopped
+        git(self.root, "tag", "0.1.1", sha)     # an older release run that tagged first, then stopped
         self.assertEqual("0.1.1", self.run_release()["version"])
-        self.assertEqual(sha, self.github.tag("v0.1.1"))
+        self.assertEqual(sha, self.github.tag("0.1.1"))
 
     def test_a_published_version_is_never_made_again_or_changed(self):
         self.run_release()
-        before = dict(self.github.files("v0.1.0"))
+        before = dict(self.github.files("0.1.0"))
         other = self.merge("chore: something", {"tests/test_demo.py": "# x\n"})
-        git(self.root, "tag", "v0.1.1", other)   # a tag made by hand on another commit
+        git(self.root, "tag", "0.1.1", other)   # a tag made by hand on another commit
         sha = self.merge("fix: one", {"demo.py": "print(1)\n"})
         self.assertEqual("0.1.2", self.run_release()["version"])
-        self.assertIn("v0.1.1 is taken (its tag is on %s): never made again; the next patch" % other, self.lines)
-        self.assertEqual((other, sha), (self.github.tag("v0.1.1"), self.github.tag("v0.1.2")))
-        self.assertEqual(before, self.github.files("v0.1.0"))
+        self.assertIn("0.1.1 is taken (its tag is on %s): never made again; the next patch" % other, self.lines)
+        self.assertEqual((other, sha), (self.github.tag("0.1.1"), self.github.tag("0.1.2")))
+        self.assertEqual(before, self.github.files("0.1.0"))
         # The changelog lists the releases only: not the tag made by hand, nor a tag on an older commit.
-        text = self.package_of("v0.1.2")["CHANGELOG.md"]
+        text = self.package_of("0.1.2")["CHANGELOG.md"]
         self.assertIn("## 0.1.2 — 2026-01-02\n\n### Fixes\n\n- one\n", text)
         self.assertNotIn("## 0.1.1 ", text)
-        git(self.root, "tag", "v0.1.3", other)
+        git(self.root, "tag", "0.1.3", other)
         self.assertNotIn("## 0.1.3 ", release.changelog(self.root, sha, "0.1.4"))
         # A published release's files and fields cannot be changed (immutable), and the run never tries.
         github = release.GitHub(self.github.url, "o/r", "synthetic-token")
-        item = [item for item in self.github.releases if item["tag_name"] == "v0.1.0"][0]
+        item = [item for item in self.github.releases if item["tag_name"] == "0.1.0"][0]
         with self.assertRaises(release.Failure):
             github.call("PATCH", "/releases/%d" % item["id"], {"body": "changed"})
         # A published release without its three files: the run stops, loudly, and changes nothing.
-        last = [item for item in self.github.releases if item["tag_name"] == "v0.1.2"][0]
+        last = [item for item in self.github.releases if item["tag_name"] == "0.1.2"][0]
         last["assets"] = last["assets"][:1]
         self.merge("fix: two", {"demo.py": "print(2)\n"})
         with self.assertRaises(release.Failure) as caught:
             self.run_release()
-        self.assertIn("the release v0.1.2 lacks", str(caught.exception.code))
-        self.assertEqual(["v0.1.0", "v0.1.2"], self.github.published())
+        self.assertIn("the release 0.1.2 lacks", str(caught.exception.code))
+        self.assertEqual(["0.1.0", "0.1.2"], self.github.published())
+
+    def tag_with_v(self, version):
+        """Turns the published release `version` into one of the earlier releases, tagged vX.Y.Z."""
+        item = [item for item in self.github.releases if item["tag_name"] == version][0]
+        git(self.root, "tag", "v" + version, version)
+        git(self.root, "tag", "-d", version)
+        item["tag_name"] = "v" + version
+
+    def test_an_earlier_release_tagged_with_v_is_the_last_one(self):
+        first = git(self.root, "rev-parse", "HEAD")
+        self.run_release()
+        self.tag_with_v("0.1.0")
+        self.merge("docs: only", {"README.md": "# demo, docs\n"})
+        with mock.patch.object(release, "REPO", self.root):
+            out = []
+            self.assertEqual(0, release.offline_plan(self.root, out.append))
+            self.assertEqual(["release plan: no release input changed since v0.1.0: merging this releases nothing"],
+                             out)
+        self.assertFalse(self.run_release()["released"])
+        self.assertIn("no release input changed since v0.1.0 (%s)" % first, self.lines[-1])
+
+        # The next release: the patch after v0.1.0 (not a first release), tagged without the v.
+        fix = self.merge("fix: one", {"demo.py": "print(1)\n"})
+        with mock.patch.object(release, "REPO", self.root):
+            out = []
+            self.assertEqual(0, release.offline_plan(self.root, out.append))
+            self.assertIn("release plan: merging this releases 0.1.1 (patch change); the inputs changed since v0.1.0",
+                          out[0])
+        self.assertEqual("0.1.1", self.run_release()["version"])
+        self.assertIn("the release v0.1.0 verified: its signature, its digest, the package of %s" % first, self.lines)
+        self.assertEqual((fix, None, first), (self.github.tag("0.1.1"), self.github.tag("v0.1.1"),
+                                              self.github.tag("v0.1.0")))
+        self.assertEqual(["v0.1.0", "0.1.1"], self.github.published())
+        self.assertEqual(["demo 0.1.1"], [item["name"] for item in self.github.releases if item["tag_name"] == "0.1.1"])
+        self.assertIn("## 0.1.1 — 2026-01-02\n\n### Fixes\n\n- one\n\n## 0.1.0 — 2026-01-02\n\n### Features\n\n"
+                      "- the demo adapter\n", self.package_of("0.1.1")["CHANGELOG.md"])
+        self.assertFalse(self.run_release()["released"])
+        self.assertIn("is released as 0.1.1", self.lines[-1])
+
+        # Both tags of one version (made by hand): one release in the changelog.
+        git(self.root, "tag", "0.1.0", first)
+        self.assertEqual([(0, 1, 0), (0, 1, 1)], [item[0] for item in release.release_tags(self.root, "HEAD")])
+
+    def test_a_version_tagged_with_v_is_never_made_again(self):
+        self.run_release()
+        other = self.merge("chore: something", {"tests/test_demo.py": "# x\n"})
+        git(self.root, "tag", "v0.1.1", other)   # an earlier tag vX.Y.Z of the version, on another commit
+        sha = self.merge("fix: one", {"demo.py": "print(1)\n"})
+        git(self.root, "tag", "v0.1.2", sha)     # and one on this commit: the version is taken all the same
+        self.assertEqual("0.1.3", self.run_release()["version"])
+        self.assertIn("0.1.1 is taken (the tag v0.1.1 is on %s): never made again; the next patch" % other, self.lines)
+        self.assertIn("0.1.2 is taken (the tag v0.1.2 is on %s): never made again; the next patch" % sha, self.lines)
+        self.assertEqual((sha, None, None), (self.github.tag("0.1.3"), self.github.tag("0.1.1"),
+                                             self.github.tag("0.1.2")))
 
     def test_ci_must_have_passed_on_a_commit_to_release(self):
         self.run_release()
@@ -521,7 +575,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertTrue(self.run_release()["waiting"])
         self.merge("fix: two", {"demo.py": "print(2)\n"})
         self.assertTrue(self.run_release(first, ci="cancelled")["waiting"], "a later push's run releases it")
-        self.assertEqual(["v0.1.0"], self.github.published())
+        self.assertEqual(["0.1.0"], self.github.published())
         self.assertEqual("0.1.1", self.run_release()["version"])
 
     def test_only_main_is_released(self):
