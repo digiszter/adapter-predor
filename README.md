@@ -153,7 +153,8 @@ The supported sos-adapter versions and the `core.entry_system` contract version 
 
 ## Releases
 
-No version is written by hand: a checkout holds the placeholder 0.0.0, a release's tag `vX.Y.Z` holds the version.
+No version is written by hand: a checkout holds the placeholder 0.0.0, a release's tag `X.Y.Z` holds the version
+(the releases up to 1.0.4 are tagged `vX.Y.Z`; they count the same, and their version is never made again).
 After CI passes on `main`, `.github/workflows/release.yml` (`tools/release.py`) releases the commit when a release
 input changed: `adapter.yaml`, the files it lists, or `tools/package.py`. The version follows the
 [Conventional Commits](https://www.conventionalcommits.org) of those changes (a breaking change raises the major,
@@ -166,7 +167,7 @@ its public half and exactly one key. A published release is never changed; one t
 release run until an owner acts. Check a release by hand:
 
 ```sh
-gh release download vX.Y.Z -R digiszter/adapter-predor -D predor-push-X.Y.Z && cd predor-push-X.Y.Z
+gh release download X.Y.Z -R digiszter/adapter-predor -D predor-push-X.Y.Z && cd predor-push-X.Y.Z
 ssh-keygen -Y verify -f allowed_signers -I release@adapter-predor -n file -s SHA256SUMS.sig < SHA256SUMS
 sha256sum --check --strict SHA256SUMS
 ```

@@ -3,7 +3,7 @@
 # "Releases"): the next version from the Conventional Commits and adapter.yaml, the changelog entry, the package
 # (tools/package.py) with the version written into it, SHA256SUMS signed with the release key (an SSH signature,
 # namespace "file", principal: the one key of allowed_signers), a draft release with the three files, the files
-# downloaded and compared, then the release published (GitHub makes the tag vX.Y.Z on the commit only then) and checked
+# downloaded and compared, then the release published (GitHub makes the tag X.Y.Z on the commit only then) and checked
 # once more. A commit that changes no release input (tests, docs, CI, tools) releases nothing, and says so.
 #
 # One run at a time, the newest waiting one first: a later run releases every change an earlier one did not. A run
