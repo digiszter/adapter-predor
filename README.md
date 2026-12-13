@@ -172,6 +172,12 @@ ssh-keygen -Y verify -f allowed_signers -I release@adapter-predor -n file -s SHA
 sha256sum --check --strict SHA256SUMS
 ```
 
+The release tool is the one of [adapter-template](https://github.com/digiszter/adapter-template), with two differences:
+
+- a merge commit that changed a release input itself (a conflict's resolution) counts by its own Conventional Commit
+  subject, where the template leaves merge commits out (`commits()`);
+- its messages about the release key point to this section, not to the template's guide.
+
 ## Development
 
 ```sh
