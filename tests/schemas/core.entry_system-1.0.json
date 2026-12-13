@@ -1,0 +1,74 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://school-os.example/schemas/integration/v1/core.entry_system/1.0.json",
+    "title": "core.entry_system 1.0: one pass at a door, or the person directory",
+    "description": "The `data` of one message of the D-24 envelope (POST /api/integration/v1/core.entry_system/<instance>). A pass (`type: event`): the message's `id` is the event's stable id at the source, its `occurred_at` the time of the pass. The person directory (`type: people`, the `people` capability): the `id` is the list's stable id, `occurred_at` the moment it shows. Rules the schema cannot say (a person at most once per list, a full list not empty, `occurred_at` not in the future, an id reused with other content refused): docs/sos/ENTRY-EVENTS.md. Unknown keys are ignored, so a minor version may add optional ones.",
+    "definitions": {
+        "id": {
+            "description": "A stable id at the source: printable ASCII without spaces (a number, a UUID, a vendor's own key).",
+            "type": "string",
+            "pattern": "^[\\x21-\\x7E]{1,128}$"
+        },
+        "text": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^([^\\x00-\\x20\\x7F]([^\\x00-\\x1F\\x7F]*[^\\x00-\\x20\\x7F])?)?$"
+        },
+        "event": {
+            "type": "object",
+            "required": ["type", "door", "point", "direction"],
+            "properties": {
+                "type": {"const": "event"},
+                "person": {"$ref": "#/definitions/id", "description": "The person's id at the source (the one of its directory); left out only for an unknown card."},
+                "door": {"$ref": "#/definitions/id", "description": "The door's (reader's) stable id at the source."},
+                "door_name": {
+                    "description": "The door's name for the screens (default: its id).",
+                    "type": "string",
+                    "maxLength": 60,
+                    "pattern": "^([^\\x00-\\x20\\x7F]([^\\x00-\\x1F\\x7F]*[^\\x00-\\x20\\x7F])?)?$"
+                },
+                "point": {
+                    "description": "What the door is for the school: entrance (a reader for each direction), both_ways (one reader for both: a tap of someone inside is a leaving), entry_only (counts only when coming in), inside (an inside door: only that the person was in the building).",
+                    "enum": ["entrance", "both_ways", "entry_only", "inside"]
+                },
+                "direction": {"description": "in or out at an entrance, none at an inside door.", "enum": ["in", "out", "none"]},
+                "result": {"description": "granted (default): a known card let through; unknown_card: a card the source did not know (no person).", "enum": ["granted", "unknown_card"]}
+            },
+            "allOf": [
+                {"oneOf": [
+                    {"properties": {"point": {"const": "inside"}, "direction": {"const": "none"}}},
+                    {"properties": {"point": {"enum": ["entrance", "both_ways", "entry_only"]}, "direction": {"enum": ["in", "out"]}}}
+                ]},
+                {"oneOf": [
+                    {"required": ["person"], "properties": {"result": {"const": "granted"}}},
+                    {"required": ["result"], "properties": {"result": {"const": "unknown_card"}}, "not": {"required": ["person"]}}
+                ]}
+            ]
+        },
+        "people": {
+            "type": "object",
+            "required": ["type", "snapshot", "people"],
+            "properties": {
+                "type": {"const": "people"},
+                "snapshot": {"description": "full: every person of the source (one missing is no longer there); partial: only the persons listed.", "enum": ["full", "partial"]},
+                "people": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                        "type": "object",
+                        "required": ["id"],
+                        "anyOf": [{"required": ["family_name"]}, {"required": ["given_name"]}],
+                        "properties": {
+                            "id": {"$ref": "#/definitions/id"},
+                            "family_name": {"$ref": "#/definitions/text"},
+                            "given_name": {"$ref": "#/definitions/text"},
+                            "group": {"$ref": "#/definitions/text", "description": "The source's group of the person (a class, teachers, guests): only to suggest its pairing."},
+                            "cards": {"type": "array", "maxItems": 20, "items": {"type": "string", "pattern": "^[0-9]{1,20}$"}}
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "oneOf": [{"$ref": "#/definitions/event"}, {"$ref": "#/definitions/people"}]
+}

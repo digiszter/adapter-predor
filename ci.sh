@@ -10,6 +10,9 @@
 #                              (adapter.yaml and the files it lists, nothing else) and DIR/SHA256SUMS; VERSION is the
 #                              checkout's placeholder 0.0.0 unless given
 #
+# With requirements-ci.txt installed (CI's current Python 3) the host fixture's messages are also checked against the
+# published schema (tests/test_contract.py); without it that test is skipped.
+#
 # PREDOR_UPDATE_FIXTURES=1 ./ci.sh rewrites tests/fixtures/host-fixture.json.
 set -eu
 cd "$(dirname "$0")"

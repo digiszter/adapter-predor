@@ -172,6 +172,12 @@ ssh-keygen -Y verify -f allowed_signers -I release@adapter-predor -n file -s SHA
 sha256sum --check --strict SHA256SUMS
 ```
 
+The release tool is the one of [adapter-template](https://github.com/digiszter/adapter-template), with two differences:
+
+- a merge commit that changed a release input itself (a conflict's resolution) counts by its own Conventional Commit
+  subject, where the template leaves merge commits out (`commits()`);
+- its messages about the release key point to this section, not to the template's guide.
+
 ## Development
 
 ```sh
@@ -179,6 +185,12 @@ sha256sum --check --strict SHA256SUMS
 ./ci.sh dist DIR [VERSION]       # also builds the release package into DIR
 PREDOR_UPDATE_FIXTURES=1 ./ci.sh # regenerates tests/fixtures/host-fixture.json
 ```
+
+CI also checks every message of the host fixture against the published schema of `core.entry_system`
+(`tests/test_contract.py`). `tests/schemas/` holds it byte for byte as
+[integration-contract](https://github.com/digiszter/integration-contract) 1.1.5 publishes it
+(`entry-events/schema-1.0.json`); a published schema never changes, a new contract version is a new file. Locally the
+check needs `pip install -r requirements-ci.txt`, otherwise it is skipped.
 
 With `SOS_ADAPTER=<path to sos-adapter>` the tests also validate the manifest and the rendered units with sos-adapter.
 
