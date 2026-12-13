@@ -1,0 +1,3 @@
+# CI only (the current-Python job): tests/test_contract.py checks the host fixture against the published schema with it.
+# The adapter itself uses the standard library only.
+jsonschema==4.26.0

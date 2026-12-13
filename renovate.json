@@ -1,13 +1,14 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Development dependencies only (CI actions pinned to commits); the adapter itself has none. Non-major updates merge themselves once CI passes; a major update waits for a person.",
+  "description": "Development dependencies only (CI actions pinned to commits, the JSON Schema implementation of requirements-ci.txt); the adapter itself has none. Non-major updates merge themselves once CI passes; a major update waits for a person.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
     ":disableDependencyDashboard"
   ],
   "enabledManagers": [
-    "github-actions"
+    "github-actions",
+    "pip_requirements"
   ],
   "minimumReleaseAge": "14 days",
   "automerge": true,
