@@ -193,6 +193,9 @@ CI also checks every message of the host fixture against the published schema of
 check needs `pip install -r requirements-ci.txt`, otherwise it is skipped.
 
 With `SOS_ADAPTER=<path to sos-adapter>` the tests also validate the manifest and the rendered units with sos-adapter.
+CI does this with the release pinned in `tests/trial/sos-adapter.lock`: `python3 tests/trial/sos_adapter.py DIR`
+downloads it into DIR, checks its digest and its signature (`tests/trial/sos-adapter.allowed_signers`) and prints the
+path to set `SOS_ADAPTER` to.
 
 ## Licence
 

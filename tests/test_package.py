@@ -1,7 +1,8 @@
 """The release package: adapter.yaml (the package manifest sos-adapter installs from) lists the files the package
 holds, the package build (tools/package.py) writes the version into it and the program, and its units follow sos-adapter's unit rules: a dynamic user, the instance's
 own settings file and state directory, the program from the active release. With SOS_ADAPTER=<path of the sos-adapter
-script> the manifest and the rendered units are also checked by sos-adapter itself (locally; CI has no copy of it)."""
+script> the manifest and the rendered units are also checked by sos-adapter itself (CI downloads the pinned release
+for this, tests/trial/sos-adapter.lock)."""
 
 import importlib.machinery
 import importlib.util

@@ -1,0 +1,5 @@
+# The sos-adapter release the package test checks the manifest with (its CLI, from its public GitHub release, checked
+# against this digest and the release key in sos-adapter.allowed_signers), the same as adapter-template's.
+repository=digiszter/sos-adapter
+version=0.3.0
+digest=sha256:1eb944e1042d98a48a23d3e3d22e8199fa193b4aec06f7ff99b4e413715bb042
