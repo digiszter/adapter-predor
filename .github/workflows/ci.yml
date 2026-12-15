@@ -1,7 +1,8 @@
 # The adapter's check on every pull request and on main: ./ci.sh (the tests, the host fixture, the release plan) on
 # Python 3.8, the oldest one supported (e.g. Ubuntu 20.04), and on a current Python 3, which also checks the host
-# fixture's messages against the published schema (tests/test_contract.py), builds the release package and lints the
-# shell scripts. Its success on a push to main starts release.yml. Every action is pinned to a commit.
+# fixture's messages against the published schema (tests/test_contract.py), the package with the pinned sos-adapter
+# itself (tests/test_package.py, tests/trial/sos-adapter.lock), builds the release package and lints the shell scripts.
+# Its success on a push to main starts release.yml. Every action is pinned to a commit.
 name: ci
 
 on:
@@ -35,9 +36,11 @@ jobs:
       - name: shellcheck
         if: matrix.python == '3.x'
         run: shellcheck ci.sh
-      - name: the JSON Schema implementation
+      - name: the reference JSON Schema implementation and the pinned sos-adapter
         if: matrix.python == '3.x'
-        run: python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements-ci.txt
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-cache-dir -r requirements-ci.txt
+          echo "SOS_ADAPTER=$(python3 tests/trial/sos_adapter.py "$RUNNER_TEMP/sos-adapter")" >> "$GITHUB_ENV"
       - name: ./ci.sh
         env:
           PACKAGE: ${{ matrix.python == '3.x' && 'yes' || '' }}
