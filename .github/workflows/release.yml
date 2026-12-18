@@ -17,8 +17,6 @@ on:
     workflows: [ci]
     types: [completed]
     branches: [main]
-  schedule:
-    - cron: '41 4 * * *'
   workflow_dispatch:
 
 permissions:
